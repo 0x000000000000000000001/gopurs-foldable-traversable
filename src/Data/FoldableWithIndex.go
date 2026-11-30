@@ -1,17 +1,17 @@
-import r "gopurs/output/gopurs_runtime"
+import "gopurs/output/gopurs_runtime"
 
-func FoldlWithIndexImpl(f func(r.Value, r.Value, r.Value) r.Value, z r.Value, xs []r.Value) r.Value {
+func FoldlWithIndexImpl(f func(gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value) gopurs_runtime.Value, z gopurs_runtime.Value, xs []gopurs_runtime.Value) gopurs_runtime.Value {
 	acc := z
 	for i, v := range xs {
-		acc = f(r.Int(int64(i)), acc, v)
+		acc = f(gopurs_runtime.Int(int64(i)), acc, v)
 	}
 	return acc
 }
 
-func FoldrWithIndexImpl(f func(r.Value, r.Value, r.Value) r.Value, z r.Value, xs []r.Value) r.Value {
+func FoldrWithIndexImpl(f func(gopurs_runtime.Value, gopurs_runtime.Value, gopurs_runtime.Value) gopurs_runtime.Value, z gopurs_runtime.Value, xs []gopurs_runtime.Value) gopurs_runtime.Value {
 	acc := z
 	for i := len(xs) - 1; i >= 0; i-- {
-		acc = f(r.Int(int64(i)), xs[i], acc)
+		acc = f(gopurs_runtime.Int(int64(i)), xs[i], acc)
 	}
 	return acc
 }
