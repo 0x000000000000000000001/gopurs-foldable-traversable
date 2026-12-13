@@ -1,1 +1,45 @@
-spago.go.yaml
+package:
+  name: foldable-traversable
+  dependencies:
+    - bifunctors
+    - const
+    - control
+    - either
+    - functors
+    - identity
+    - maybe
+    - newtype
+    - orders
+    - prelude
+    - tuples
+
+  test:
+    main: Test.Main
+    dependencies:
+      - assert
+      - console
+      - effect
+      - integers
+      - numbers
+      - unsafe-coerce
+
+workspace:
+  packageSet:
+    registry: 77.10.1
+  extraPackages:
+    assert:
+      path: "../gopurs-assert"
+    console:
+      path: "../gopurs-console"
+    effect:
+      path: "../gopurs-effect"
+    functions:
+      path: "../gopurs-functions"
+    integers:
+      path: "../gopurs-integers"
+    numbers:
+      path: "../gopurs-numbers"
+    prelude:
+      path: "../gopurs-prelude"
+    unsafe-coerce:
+      path: "../gopurs-unsafe-coerce"

@@ -1,3 +1,7 @@
+package functorwithindex
+
+// Uses gopurs_runtime directly to preserve packed-array fast paths
+// (ArrayLength, ArrayAccess, ValueSlice, Apply2).
 import "gopurs/output/gopurs_runtime"
 
 func MapWithIndexArray(f gopurs_runtime.Value, xsVal gopurs_runtime.Value) gopurs_runtime.Value {

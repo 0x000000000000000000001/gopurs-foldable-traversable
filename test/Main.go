@@ -1,46 +1,46 @@
-package Test_Main
+package maintest
 
-func ArrayFrom1UpTo(n int) []interface{} {
-	result := make([]interface{}, n)
-	for i := 0; i < n; i++ {
+type neArray struct {
+	elems []any
+}
+
+func ArrayFrom1UpTo(n int64) []int64 {
+	if n <= 0 {
+		return []int64{}
+	}
+	result := make([]int64, n)
+	for i := int64(0); i < n; i++ {
 		result[i] = i + 1
 	}
 	return result
 }
 
-func ArrayReplicate(n int) func(interface{}) []interface{} {
-	return func(x interface{}) []interface{} {
-		result := make([]interface{}, n)
-		for i := 0; i < n; i++ {
-			result[i] = x
-		}
-		return result
+func ArrayReplicate[A any](n int64, x A) []A {
+	if n <= 0 {
+		return []A{}
 	}
+	result := make([]A, n)
+	for i := int64(0); i < n; i++ {
+		result[i] = x
+	}
+	return result
 }
 
-func MkNEArray(nothing interface{}) func(interface{}) func(gopurs_runtime.Value) interface{} {
-	return func(just interface{}) func(gopurs_runtime.Value) interface{} {
-		return func(arr gopurs_runtime.Value) interface{} {
-			if gopurs_runtime.ArrayLength(arr) > 0 {
-				return gopurs_runtime.Apply(just.(gopurs_runtime.Value), arr)
-			}
-			return nothing
+func MkNEArray[A, R any](nothing R, just func(*neArray) R, arr []A) R {
+	if len(arr) > 0 {
+		elems := make([]any, len(arr))
+		for i, v := range arr {
+			elems[i] = v
 		}
+		return just(&neArray{elems: elems})
 	}
+	return nothing
 }
 
-func FoldMap1NEArray(appendFn interface{}) func(interface{}) func(gopurs_runtime.Value) interface{} {
-	return func(f interface{}) func(gopurs_runtime.Value) interface{} {
-		return func(arr gopurs_runtime.Value) interface{} {
-			fVal := f.(gopurs_runtime.Value)
-			appendVal := appendFn.(gopurs_runtime.Value)
-			
-			acc := gopurs_runtime.Apply(fVal, gopurs_runtime.ArrayAccess(arr, 0))
-			for i := 1; i < gopurs_runtime.ArrayLength(arr); i++ {
-				mapped := gopurs_runtime.Apply(fVal, gopurs_runtime.ArrayAccess(arr, i))
-				acc = gopurs_runtime.Apply2(appendVal, acc, mapped)
-			}
-			return acc
-		}
+func FoldMap1NEArray[A, R any](appendFn func(R, R) R, f func(A) R, arr *neArray) R {
+	acc := f(arr.elems[0].(A))
+	for i := 1; i < len(arr.elems); i++ {
+		acc = appendFn(acc, f(arr.elems[i].(A)))
 	}
+	return acc
 }

@@ -1,5 +1,7 @@
-package Data_Traversable
+package traversable
 
+// Uses gopurs_runtime directly to build curried Value closures and array slices
+// for the balanced divide-and-conquer Applicative traversal.
 import "gopurs/output/gopurs_runtime"
 
 func TraverseArrayImpl(

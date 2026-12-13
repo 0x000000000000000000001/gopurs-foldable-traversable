@@ -5,8 +5,8 @@ import Prelude
 import Data.Bifoldable (class Bifoldable, bifoldl, bifoldr, bifoldMap, bifoldrDefault, bifoldlDefault, bifoldMapDefaultR, bifoldMapDefaultL)
 import Data.Bifunctor (class Bifunctor, bimap)
 import Data.Bitraversable (class Bitraversable, bisequenceDefault, bitraverse, bisequence, bitraverseDefault)
-import Data.Foldable (class Foldable, find, findMap, fold, indexl, indexr, foldMap, foldMapDefaultL, foldMapDefaultR, foldl, foldlDefault, foldr, foldrDefault, length, maximum, maximumBy, minimum, minimumBy, null, surroundMap)
-import Data.FoldableWithIndex (class FoldableWithIndex, findWithIndex, findMapWithIndex, foldMapWithIndex, foldMapWithIndexDefaultL, foldMapWithIndexDefaultR, foldlWithIndex, foldlWithIndexDefault, foldrWithIndex, foldrWithIndexDefault, surroundMapWithIndex)
+import Data.Foldable (class Foldable, all, and, any, elem, find, findMap, fold, foldM, foldMap, foldMapDefaultL, foldMapDefaultR, foldl, foldlDefault, foldr, foldrDefault, indexl, indexr, intercalate, length, lookup, maximum, maximumBy, minimum, minimumBy, notElem, null, oneOf, oneOfMap, or, product, sum, surround, surroundMap)
+import Data.FoldableWithIndex (class FoldableWithIndex, allWithIndex, anyWithIndex, findMapWithIndex, findWithIndex, foldMapWithIndex, foldMapWithIndexDefaultL, foldMapWithIndexDefaultR, foldWithIndexM, foldlWithIndex, foldlWithIndexDefault, foldrWithIndex, foldrWithIndexDefault, surroundMapWithIndex)
 import Data.Function (on)
 import Data.FunctorWithIndex (class FunctorWithIndex, mapWithIndex)
 import Data.Int (toNumber, pow)
@@ -16,11 +16,11 @@ import Data.Newtype (unwrap)
 import Data.Number (abs)
 import Data.Semigroup.Foldable (class Foldable1, foldr1, foldl1, foldr1Default, foldl1Default)
 import Data.Semigroup.Foldable as Foldable1
-import Data.Traversable (class Traversable, sequenceDefault, traverse, sequence, traverseDefault)
-import Data.TraversableWithIndex (class TraversableWithIndex, traverseWithIndex)
+import Data.Traversable (class Traversable, mapAccumL, mapAccumR, scanl, scanr, sequence, sequenceDefault, traverse, traverseDefault)
+import Data.TraversableWithIndex (class TraversableWithIndex, mapAccumLWithIndex, mapAccumRWithIndex, scanlWithIndex, scanrWithIndex, traverseWithIndex)
+import Data.Tuple as DT
 import Effect (Effect, foreachE)
 import Effect.Console (log)
-import Performance.Minibench (benchWith)
 import Test.Assert (assert, assert')
 import Unsafe.Coerce (unsafeCoerce)
 
@@ -224,6 +224,9 @@ main = do
     (Foldable1.minimumBy (compare `on` abs) <$>
         (maybeMkNEArray (negate <<< toNumber <$> arrayFrom1UpTo 10)))
       == Just (-1.0)
+
+  log "Test multi-type arrays, empty arrays, and helper functions"
+  testMultiTypeAndEdgeCases
 
   log "All done!"
 
@@ -575,21 +578,113 @@ instance bitraversableBSD :: Bitraversable BisequenceDefault where
   bitraverse f g (BSD m) = map BSD (bitraverse f g m)
   bisequence m           = bisequenceDefault m
 
+testMultiTypeAndEdgeCases :: Effect Unit
+testMultiTypeAndEdgeCases = do
+  -- Empty arrays across element types
+  let emptyInts = [] :: Array Int
+  let emptyStrings = [] :: Array String
+  let emptyNumbers = [] :: Array Number
+  let emptyRecords = [] :: Array { label :: String, val :: Int }
 
-benchmarkDefaultFolds :: Effect Unit
-benchmarkDefaultFolds = do
-  let 
-    sm = arrayFrom1UpTo 1_000
-    m = arrayFrom1UpTo 10_000
-    lg = arrayFrom1UpTo 100_000
-    xl = arrayFrom1UpTo 1_000_000
+  assert $ foldl (+) 7 emptyInts == 7
+  assert $ foldr (+) 7 emptyInts == 7
+  assert $ foldl (<>) "init" emptyStrings == "init"
+  assert $ foldr (<>) "init" emptyStrings == "init"
+  assert $ foldl (+) 1.5 emptyNumbers == 1.5
+  assert $ foldr (+) 1.5 emptyNumbers == 1.5
+  assert $ foldl (\acc r -> acc + r.val) 3 emptyRecords == 3
+  assert $ foldr (\r acc -> r.val + acc) 3 emptyRecords == 3
+  assert $ foldlWithIndex (\i acc x -> acc + i + x) 5 emptyInts == 5
+  assert $ foldrWithIndex (\i x acc -> acc + i + x) 5 emptyInts == 5
+  assert $ mapWithIndex (\i x -> show i <> x) emptyStrings == []
+  assert $ traverse Just emptyStrings == Just []
+  assert $ traverse (const Nothing :: Int -> Maybe Int) emptyInts == Just []
+  assert $ sequence ([] :: Array (Maybe String)) == Just []
+  assert $ traverseWithIndex (\i x -> Just (show i <> x)) emptyStrings == Just []
+  assert $ maximum emptyInts == Nothing
+  assert $ minimum emptyInts == Nothing
+  assert $ indexl 0 emptyInts == Nothing
+  assert $ indexr 0 emptyInts == Nothing
+  assert $ find (_ == 1) emptyInts == Nothing
+  assert $ findMap Just emptyInts == Nothing
+  assert $ findWithIndex (\_ _ -> true) emptyInts == Nothing
+  assert $ findMapWithIndex (\_ x -> Just x) emptyInts == Nothing
+  assert $ null (maybeMkNEArray emptyInts) == true
 
-  log "\nbenching 1,000"
-  benchWith 1000 $ \_ -> foldrDefault (+) 0 sm
-  log "\nbenching 10,000"
-  benchWith 1000 $ \_ -> foldrDefault (+) 0 m
-  log "\nbenching 100,000"
-  benchWith 100 $ \_ -> foldrDefault (+) 0 lg
-  log "\nbenching 1,000,000"
-  benchWith 50 $ \_ -> foldrDefault (+) 0 xl
+  -- Non-commutative foldl / foldr across Int, String, Number, Record arrays
+  assert $ foldl (\acc x -> "(" <> acc <> "," <> show x <> ")") "0" [1, 2, 3] == "(((0,1),2),3)"
+  assert $ foldr (\x acc -> "(" <> show x <> "," <> acc <> ")") "0" [1, 2, 3] == "(1,(2,(3,0)))"
+  assert $ foldl (\acc s -> acc <> "-" <> s) "s" ["a", "b", "c"] == "s-a-b-c"
+  assert $ foldr (\s acc -> s <> "-" <> acc) "e" ["a", "b", "c"] == "a-b-c-e"
+  assert $ foldl (-) 10.0 [1.5, 2.5, 0.5] == 5.5
+  assert $ foldr (-) 0.5 [10.0, 4.0, 1.5] == 7.0
+  let recs = [ { label: "x", val: 2 }, { label: "y", val: 3 }, { label: "z", val: 5 } ]
+  assert $ foldl (\acc r -> acc <> r.label <> show r.val) "" recs == "x2y3z5"
+  assert $ foldr (\r acc -> r.label <> show r.val <> acc) "" recs == "x2y3z5"
+
+  -- Indexed folds and mapWithIndex across String, Number, Record arrays
+  assert $ foldlWithIndex (\i acc s -> acc <> show i <> ":" <> s <> ";") "" ["a", "b", "c"] == "0:a;1:b;2:c;"
+  assert $ foldrWithIndex (\i s acc -> show i <> ":" <> s <> ";" <> acc) "" ["a", "b", "c"] == "0:a;1:b;2:c;"
+  assert $ foldlWithIndex (\i acc n -> acc + toNumber (i + 1) * n) 0.0 [0.5, 1.5, 2.0] == 9.5
+  assert $ foldrWithIndex (\i n acc -> acc + toNumber (i + 1) * n) 0.0 [0.5, 1.5, 2.0] == 9.5
+  assert $ foldlWithIndex (\i acc r -> acc + i * r.val) 0 recs == 13
+  assert $ foldrWithIndex (\i r acc -> acc + i * r.val) 0 recs == 13
+  assert $ mapWithIndex (\i n -> toNumber i + n) [0.25, 0.5, 0.75] == [0.25, 1.5, 2.75]
+  assert $ mapWithIndex (\i s -> show i <> "=" <> s) ["a", "b"] == ["0=a", "1=b"]
+  assert $ mapWithIndex (\i r -> r { val = r.val + i }) recs == [ { label: "x", val: 2 }, { label: "y", val: 4 }, { label: "z", val: 7 } ]
+
+  -- Traversable across String, Number, Record arrays (including pivot split >= 4 elements)
+  assert $ traverse (\s -> if s == "" then Nothing else Just (s <> "!")) ["a", "b", "c", "d", "e"] == Just ["a!", "b!", "c!", "d!", "e!"]
+  assert $ traverse (\s -> if s == "c" then Nothing else Just s) ["a", "b", "c", "d", "e"] == Nothing
+  assert $ traverse (\n -> Just (n * 2.0)) [0.5, 1.0, 1.5, 2.0] == Just [1.0, 2.0, 3.0, 4.0]
+  assert $ traverse (\r -> Just r.label) recs == Just ["x", "y", "z"]
+  assert $ sequence [Just "a", Just "b", Just "c", Just "d"] == Just ["a", "b", "c", "d"]
+  assert $ sequence [Just "a", Nothing, Just "c"] == Nothing
+
+  -- Additional Foldable / FoldableWithIndex / Traversable helpers
+  assert $ intercalate "," emptyStrings == ""
+  assert $ intercalate "," ["a", "b", "c"] == "a,b,c"
+  assert $ surround "|" ["a", "b"] == "|a|b|"
+  assert $ and [true, true] == true
+  assert $ and [true, false] == false
+  assert $ and ([] :: Array Boolean) == true
+  assert $ or [false, true] == true
+  assert $ or [false, false] == false
+  assert $ or ([] :: Array Boolean) == false
+  assert $ all (_ > 0) [1, 2, 3] == true
+  assert $ all (_ > 0) [1, 0, 3] == false
+  assert $ any (_ > 2) [1, 2, 3] == true
+  assert $ any (_ > 5) [1, 2, 3] == false
+  assert $ sum [1, 2, 3, 4] == 10
+  assert $ sum emptyInts == 0
+  assert $ product [2, 3, 4] == 24
+  assert $ product emptyInts == 1
+  assert $ elem "b" ["a", "b", "c"] == true
+  assert $ elem "z" ["a", "b", "c"] == false
+  assert $ notElem "z" ["a", "b", "c"] == true
+  assert $ notElem "b" ["a", "b", "c"] == false
+  assert $ lookup "b" [DT.Tuple "a" 1, DT.Tuple "b" 2] == Just 2
+  assert $ lookup "c" [DT.Tuple "a" 1, DT.Tuple "b" 2] == Nothing
+  assert $ foldM (\acc x -> if x == 0 then Nothing else Just (acc + x)) 0 [1, 2, 3] == Just 6
+  assert $ foldM (\acc x -> if x == 0 then Nothing else Just (acc + x)) 0 [1, 0, 3] == Nothing
+  assert $ oneOf [Nothing, Just 2, Just 3] == Just 2
+  assert $ oneOf ([] :: Array (Maybe Int)) == Nothing
+  assert $ oneOfMap (\x -> if x > 2 then Just x else Nothing) [1, 2, 3, 4] == Just 3
+  assert $ allWithIndex (\i x -> i == x) [0, 1, 2] == true
+  assert $ allWithIndex (\i x -> i == x) [0, 2, 2] == false
+  assert $ anyWithIndex (\i x -> i == x) [1, 1, 0] == true
+  assert $ anyWithIndex (\i x -> i == x) [1, 2, 3] == false
+  assert $ foldWithIndexM (\i acc x -> Just (acc + i * x)) 0 [10, 20, 30] == Just 80
+  assert $ scanl (+) 0 [1, 2, 3] == [1, 3, 6]
+  assert $ scanl (+) 0 emptyInts == []
+  assert $ scanr (+) 0 [1, 2, 3] == [6, 5, 3]
+  assert $ scanr (+) 0 emptyInts == []
+  assert $ mapAccumL (\s x -> { accum: s + x, value: show x }) 0 [1, 2, 3] == { accum: 6, value: ["1", "2", "3"] }
+  assert $ mapAccumR (\s x -> { accum: s + x, value: show x }) 0 [1, 2, 3] == { accum: 6, value: ["1", "2", "3"] }
+  assert $ scanlWithIndex (\i acc x -> acc + i + x) 0 [1, 2, 3] == [1, 4, 9]
+  assert $ scanrWithIndex (\i x acc -> acc + i + x) 0 [1, 2, 3] == [9, 8, 5]
+  assert $ mapAccumLWithIndex (\i s x -> { accum: s + i * x, value: i + x }) 0 [10, 20, 30] == { accum: 80, value: [10, 21, 32] }
+  assert $ mapAccumRWithIndex (\i s x -> { accum: s + i * x, value: i + x }) 0 [10, 20, 30] == { accum: 80, value: [10, 21, 32] }
+
+
 
